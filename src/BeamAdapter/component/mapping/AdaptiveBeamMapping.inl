@@ -271,7 +271,8 @@ void AdaptiveBeamMapping< TIn, TOut>::apply(const MechanicalParams* mparams, Dat
 
     
     // HACK for init: In case the number of output points is bigger to the number of distribution, set all points to 0
-    for (std::size_t i = m_pointBeamDistribution.size(); i < d_points.getValue().size(); i++)
+    // (bounded by the size of the output: with nbPointsPerBeam, it is resized to the distribution)
+    for (std::size_t i = m_pointBeamDistribution.size(); i < std::min(d_points.getValue().size(), out.size()); i++)
     {
         out[i].clear();
     }
@@ -380,12 +381,18 @@ void AdaptiveBeamMapping< TIn, TOut>::applyJT(const core::MechanicalParams* mpar
         unsigned int IdxNode0, IdxNode1;
         l_adaptativebeamInterpolation->getNodeIndices(ppd.beamId,IdxNode0,IdxNode1);
 
-        Deriv finput;
-        if(m_isSubMapping){
-            if(m_idPointSubMap.size()>0)
-                finput = in[m_idPointSubMap[i]];}
-        else
-            finput = in[i];
+        // index of the point in the input vector, which can be smaller than the distribution (e.g. a vector allocated
+        // before the distribution was updated by the deployment of the instrument): no contribution then
+        std::size_t inputIndex = i;
+        if (m_isSubMapping)
+        {
+            if (i >= m_idPointSubMap.size())
+                continue;
+            inputIndex = m_idPointSubMap[i];
+        }
+        if (inputIndex >= in.size())
+            continue;
+        const Deriv finput = in[inputIndex];
 
         SpatialVector FNode0, FNode1;
         applyJTonPoint(i, finput, FNode0, FNode1, x);
