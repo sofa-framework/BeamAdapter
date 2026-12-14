@@ -1,9 +1,9 @@
-# WARNING: 
+# WARNING:
 # REGRESSION_TEST DOES NOT SUPPORT DASHES ("-") IN SCENE NAMES.
 # USE UNDERSCORES ("_") INSTEAD.
 
 ### References relative path ###
-../regression/references
+$REGRESSION_DIR/references/plugins/BeamAdapter/
 
 ### Demo scenes ###
 SingleBeam.scn 1000 1e-4 1 1
