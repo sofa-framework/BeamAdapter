@@ -1,5 +1,5 @@
 <?xml version="1.0"?>
-<Node name="root" dt="0.05"  gravity="0 0 0"> 
+<Node name="root" dt="0.02"  gravity="0 0 0"> 
 	<Node name="Plugins">
 	    <RequiredPlugin pluginName="BeamAdapter"/> <!-- Needed to use components [MultiAdaptiveBeamMapping WireBeamInterpolation WireRestShape] -->
 	    <RequiredPlugin pluginName="Sofa.Component.AnimationLoop"/> <!-- Needed to use components [FreeMotionAnimationLoop] -->
