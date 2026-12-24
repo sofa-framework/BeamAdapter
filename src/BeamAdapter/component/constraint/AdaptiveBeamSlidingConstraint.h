@@ -119,6 +119,10 @@ private:
                BaseBeamInterpolation<DataTypes>,
                BaseLink::FLAG_STOREPATH|BaseLink::FLAG_STRONGLINK> m_interpolation;
 
+    Data<SReal> d_projectionTolerance; ///< Precision of the projection of the points on the beam: a length along the beam, in the unit of the scene
+    Data<bool> d_oneWay; ///< If true, only the points are constrained: the beam does not feel them
+    Data<type::vector<sofa::Index>> d_disabledDOFs; ///< Indices of the points that are not constrained
+
 
     ////////////////////////// Inherited attributes ////////////////////////////
     /// https://gcc.gnu.org/onlinedocs/gcc/Name-lookup.html

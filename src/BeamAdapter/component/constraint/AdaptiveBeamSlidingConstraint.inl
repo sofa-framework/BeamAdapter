@@ -27,6 +27,8 @@
 #include <BeamAdapter/component/constraint/AdaptiveBeamSlidingConstraint.h>
 #include <sofa/core/behavior/ConstraintResolution.h>
 
+#include <algorithm>
+
 
 namespace beamadapter
 {
@@ -60,6 +62,9 @@ template<class DataTypes>
 AdaptiveBeamSlidingConstraint<DataTypes>::AdaptiveBeamSlidingConstraint(TypedMechanicalState* object1, TypedMechanicalState* object2)
     : Inherit(object1, object2)
     , m_interpolation(initLink("interpolation", "link to the interpolation of the beam (object1)"))
+    , d_projectionTolerance(initData(&d_projectionTolerance, 1e-5_sreal, "projectionTolerance", "Precision of the projection of the points on the beam: a length along the beam, in the unit of the scene"))
+    , d_oneWay(initData(&d_oneWay, false, "oneWay", "If true, only the points (object2) are constrained: the beam (object1) does not feel them"))
+    , d_disabledDOFs(initData(&d_disabledDOFs, "disabledDOFs", "Indices of the points that are not constrained"))
 {
 }
 
@@ -183,14 +188,19 @@ void AdaptiveBeamSlidingConstraint<DataTypes>::buildConstraintMatrix(const Const
     const VecCoord& x1= x1_d.getValue();
     const VecCoord& x2= x2_d.getValue();
 
+    const SReal projectionTolerance = d_projectionTolerance.getValue();
+    const bool oneWay = d_oneWay.getValue();
+    const auto& disabledDOFs = d_disabledDOFs.getValue();
 
     for(unsigned int i=0; i<m2 ; i++)
     {
         m_projected[i] = false;
+        if (std::find(disabledDOFs.begin(), disabledDOFs.end(), i) != disabledDOFs.end())
+            continue;
 
         // Get new projection on the curve
         m_previousPositions[i] += (Real) m_displacements[i];
-        if(!this->getCurvAbsOfProjection(x2[i].getCenter(), x1, m_previousPositions[i], 1e-5))
+        if(!this->getCurvAbsOfProjection(x2[i].getCenter(), x1, m_previousPositions[i], projectionTolerance))
             continue;
         m_projected[i] = true;
 
@@ -217,29 +227,19 @@ void AdaptiveBeamSlidingConstraint<DataTypes>::buildConstraintMatrix(const Const
         SpatialVector sv0, sv1;
         Vec3 nullRot(0,0,0);
 
-        MatrixDerivRowIterator c1_it = c1.wref().writeLine(m_cid + m_nbConstraints);
-        MatrixDerivRowIterator c2_it = c2.wref().writeLine(m_cid + m_nbConstraints);
-        interpolation->MapForceOnNodeUsingSpline(beam, baryCoord, Pos(0,0,0), x1, dir1, sv0, sv1);
-        c1_it.addCol(node0, Vec6(sv0.getForce(), sv0.getTorque()));
-        c1_it.addCol(node1, Vec6(sv1.getForce(), sv1.getTorque()));
-        c2_it.addCol(i, Deriv(-dir1, nullRot));
-        m_nbConstraints++;
-
-        c1_it = c1.wref().writeLine(m_cid + m_nbConstraints);
-        c2_it = c2.wref().writeLine(m_cid + m_nbConstraints);
-        interpolation->MapForceOnNodeUsingSpline(beam, baryCoord, Pos(0,0,0), x1, dir2, sv0, sv1);
-        c1_it.addCol(node0, Vec6(sv0.getForce(), sv0.getTorque()));
-        c1_it.addCol(node1, Vec6(sv1.getForce(), sv1.getTorque()));
-        c2_it.addCol(i, Deriv(-dir2, nullRot));
-        m_nbConstraints++;
-
-        c1_it = c1.wref().writeLine(m_cid + m_nbConstraints);
-        c2_it = c2.wref().writeLine(m_cid + m_nbConstraints);
-        interpolation->MapForceOnNodeUsingSpline(beam, baryCoord, Pos(0,0,0), x1, dir0, sv0, sv1);
-        c1_it.addCol(node0, Vec6(sv0.getForce(), sv0.getTorque()));
-        c1_it.addCol(node1, Vec6(sv1.getForce(), sv1.getTorque()));
-        c2_it.addCol(i, Deriv(-dir0, nullRot));
-        m_nbConstraints++;
+        for (const Pos& dir : {dir1, dir2, dir0})
+        {
+            if (!oneWay)
+            {
+                MatrixDerivRowIterator c1_it = c1.wref().writeLine(m_cid + m_nbConstraints);
+                interpolation->MapForceOnNodeUsingSpline(beam, baryCoord, Pos(0,0,0), x1, dir, sv0, sv1);
+                c1_it.addCol(node0, Vec6(sv0.getForce(), sv0.getTorque()));
+                c1_it.addCol(node1, Vec6(sv1.getForce(), sv1.getTorque()));
+            }
+            MatrixDerivRowIterator c2_it = c2.wref().writeLine(m_cid + m_nbConstraints);
+            c2_it.addCol(i, Deriv(-dir, nullRot));
+            m_nbConstraints++;
+        }
     }
 
     constraintId += m_nbConstraints;

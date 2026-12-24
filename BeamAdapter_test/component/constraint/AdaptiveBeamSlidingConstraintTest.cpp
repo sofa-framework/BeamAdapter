@@ -219,7 +219,7 @@ public:
     }
 
     /// Points of 0.1 kg, without friction
-    static std::string freePoints(const std::vector<sofa::type::Vec3>& points)
+    static std::string freePoints(const std::vector<sofa::type::Vec3>& points, const std::string& otherComponents = "")
     {
         std::ostringstream positions;
         positions.precision(17);
@@ -232,6 +232,7 @@ public:
             "   <MechanicalObject name='points' template='Rigid3d' position='" + positions.str() + "'/>                       "
             "   <UniformMass vertexMass='0.1 1 [1 0 0,0 1 0,0 0 1]'/>                                                         "
             "   <UncoupledConstraintCorrection/>                                                                              "
+            + otherComponents +
             "</Node>                                                                                                          ";
     }
 
@@ -266,8 +267,17 @@ public:
     /// Points along the arc are pendulums: they stay on it, and go from one side to the other, through many beams and up to the last one
     void testPendulums();
 
-    /// A point beyond an extremity falls
+    /// A point beyond an extremity and a disabled one fall
     void testUnconstrainedPoints();
+
+    /// The beam bends under a point, unless the constraint is one-way
+    void testOneWay();
+
+    /// Nothing can move when the constraint of a fixed point is one-way: there is no compliance
+    void testOneWayOnFixedPoint();
+
+    /// With a coarse projection, a point is held on a tangent of the beam, next to it
+    void testProjectionTolerance();
 
     /// Without an interpolation, there is an error message but no constraint
     void testMissingInterpolation();
@@ -429,12 +439,58 @@ void SlidingOnBeam_test::testPendulums()
 void SlidingOnBeam_test::testUnconstrainedPoints()
 {
     const sofa::type::Vec3 fall(0, freeFall(-9.81, 0.005, 20), 0);
-    loadScene(scene("0 -9.81 0", "0.005", fixedArc() + freePoints({pointOnCircle(0), pointOnCircle(80)}) +
-        slidingConstraint("@Beams/frames", "@Points/points", "interpolation='@Beams/interpolation'")), 20);
+    loadScene(scene("0 -9.81 0", "0.005", fixedArc() + freePoints({pointOnCircle(0), pointOnCircle(80), pointOnCircle(0)}) +
+        slidingConstraint("@Beams/frames", "@Points/points", "interpolation='@Beams/interpolation' disabledDOFs='2'")), 20);
 
     const auto positions = getState("Points")->readPositions();
     EXPECT_LT((positions[0].getCenter() - pointOnCircle(0)).norm(), 1e-6);
     EXPECT_LT((positions[1].getCenter() - pointOnCircle(80) - fall).norm(), 1e-6);
+    EXPECT_LT((positions[2].getCenter() - pointOnCircle(0) - fall).norm(), 1e-6);
+}
+
+
+void SlidingOnBeam_test::testOneWay()
+{
+    std::vector<Rigid3Types::Coord> frames;
+    for (int x = 0; x <= 4; ++x)
+        frames.emplace_back(sofa::type::Vec3(x, 0, 0), sofa::type::Quat<SReal>::identity());
+
+    SReal middle[2];
+    for (const bool oneWay : {false, true})
+    {
+        loadScene(scene("0 -9.81 0", "0.005", meshBeams(frames, "1e10", "indices='0 4'") + freePoints({{2, 0, 0}}) +
+            slidingConstraint("@Beams/frames", "@Points/points", "interpolation='@Beams/interpolation' oneWay='" + std::to_string(oneWay) + "'")), 100);
+
+        middle[oneWay] = getState("Beams")->readPositions()[2].getCenter()[1];
+        EXPECT_NEAR(getState("Points")->readPositions()[0].getCenter()[1], middle[oneWay], 1e-3) << "the point is not on the beam, one-way: " << oneWay;
+    }
+    EXPECT_LT(middle[1], 0); // sags under its own weight
+    EXPECT_LT(middle[0], 2 * middle[1]);
+}
+
+
+void SlidingOnBeam_test::testOneWayOnFixedPoint()
+{
+    loadScene(scene("0 -9.81 0", "0.005", fixedArc() + freePoints({pointOnCircle(20), pointOnCircle(0)}, "<FixedProjectiveConstraint indices='0'/>") +
+        slidingConstraint("@Beams/frames", "@Points/points", "interpolation='@Beams/interpolation' oneWay='1'")), 20);
+
+    const auto positions = getState("Points")->readPositions();
+    EXPECT_LT((positions[0].getCenter() - pointOnCircle(20)).norm(), 1e-6);
+    EXPECT_LT((positions[1].getCenter() - pointOnCircle(0)).norm(), 1e-6);
+}
+
+
+void SlidingOnBeam_test::testProjectionTolerance()
+{
+    const auto distanceToBeam = [&](const std::string& tolerance)
+    {
+        loadScene(scene("0 0 0", "0.005", fixedArc() + freePoints({pointOnCircle(3.5)}) +
+            slidingConstraint("@Beams/frames", "@Points/points", "interpolation='@Beams/interpolation' projectionTolerance='" + tolerance + "'")), 1);
+        return std::abs(getState("Points")->readPositions()[0].getCenter().norm() - 1);
+    };
+
+    EXPECT_LT(distanceToBeam("1e-5"), 5e-6);
+    EXPECT_GT(distanceToBeam("0.1"), 1e-5);
 }
 
 
@@ -476,6 +532,21 @@ TEST_F(SlidingOnBeam_test, pendulums)
 TEST_F(SlidingOnBeam_test, unconstrainedPoints)
 {
     testUnconstrainedPoints();
+}
+
+TEST_F(SlidingOnBeam_test, oneWay)
+{
+    testOneWay();
+}
+
+TEST_F(SlidingOnBeam_test, oneWayOnFixedPoint)
+{
+    testOneWayOnFixedPoint();
+}
+
+TEST_F(SlidingOnBeam_test, projectionTolerance)
+{
+    testProjectionTolerance();
 }
 
 TEST_F(SlidingOnBeam_test, missingInterpolation)
