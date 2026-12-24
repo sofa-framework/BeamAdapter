@@ -1,0 +1,83 @@
+<?xml version="1.0"?>
+<!-- A heavy ring slides back and forth along a cable, which bends under it. The cable hangs between two fixed points. -->
+<Node name="root" gravity="0 -9.81 0" dt="0.01" bbox="-0.5 -0.35 -0.1 0.5 0.1 0.1">
+	<RequiredPlugin pluginName="BeamAdapter"/> <!-- Needed to use components [AdaptiveBeamForceFieldAndMass AdaptiveBeamMapping AdaptiveBeamSlidingConstraint BeamInterpolation] -->
+	<RequiredPlugin pluginName="Sofa.Component.AnimationLoop"/> <!-- Needed to use components [FreeMotionAnimationLoop] -->
+	<RequiredPlugin pluginName="Sofa.Component.Constraint.Lagrangian.Correction"/> <!-- Needed to use components [LinearSolverConstraintCorrection UncoupledConstraintCorrection] -->
+	<RequiredPlugin pluginName="Sofa.Component.Constraint.Lagrangian.Solver"/> <!-- Needed to use components [BlockGaussSeidelConstraintSolver] -->
+	<RequiredPlugin pluginName="Sofa.Component.Constraint.Projective"/> <!-- Needed to use components [FixedProjectiveConstraint] -->
+	<RequiredPlugin pluginName="Sofa.Component.IO.Mesh"/> <!-- Needed to use components [MeshOBJLoader] -->
+	<RequiredPlugin pluginName="Sofa.Component.IntegrationScheme.Backward"/> <!-- Needed to use components [EulerImplicitIntegrationScheme] -->
+	<RequiredPlugin pluginName="Sofa.Component.LinearSolver.Direct"/> <!-- Needed to use components [BTDLinearSolver] -->
+	<RequiredPlugin pluginName="Sofa.Component.LinearSolver.Iterative"/> <!-- Needed to use components [CGLinearSolver] -->
+	<RequiredPlugin pluginName="Sofa.Component.Mapping.NonLinear"/> <!-- Needed to use components [RigidMapping] -->
+	<RequiredPlugin pluginName="Sofa.Component.Mass"/> <!-- Needed to use components [UniformMass] -->
+	<RequiredPlugin pluginName="Sofa.Component.StateContainer"/> <!-- Needed to use components [MechanicalObject] -->
+	<RequiredPlugin pluginName="Sofa.Component.Topology.Container.Constant"/> <!-- Needed to use components [CubeTopology MeshTopology] -->
+	<RequiredPlugin pluginName="Sofa.Component.Visual"/> <!-- Needed to use components [VisualStyle] -->
+	<RequiredPlugin pluginName="Sofa.GL.Component.Rendering3D"/> <!-- Needed to use components [OglModel] -->
+	<VisualStyle displayFlags="showVisualModels"/>
+
+	<DefaultVisualManagerLoop/>
+	<FreeMotionAnimationLoop/>
+	<BlockGaussSeidelConstraintSolver maxIterations="100" tolerance="1e-6"/>
+
+	<Node name="Cable">
+		<EulerImplicitIntegrationScheme rayleighStiffness="0.01" rayleighMass="0.3"/>
+		<BTDLinearSolver/>
+		<MechanicalObject name="frames" template="Rigid3d" position="
+			-0.4 0 0  0 0 -0.3827 0.9239
+			-0.3333 -0.0611 0  0 0 -0.3404 0.9403
+			-0.2667 -0.1111 0  0 0 -0.2898 0.9571
+			-0.2 -0.15 0  0 0 -0.2298 0.9732
+			-0.1333 -0.1778 0  0 0 -0.1602 0.9871
+			-0.0667 -0.1944 0  0 0 -0.0825 0.9966
+			0 -0.2 0  0 0 0 1
+			0.0667 -0.1944 0  0 0 0.0825 0.9966
+			0.1333 -0.1778 0  0 0 0.1602 0.9871
+			0.2 -0.15 0  0 0 0.2298 0.9732
+			0.2667 -0.1111 0  0 0 0.2898 0.9571
+			0.3333 -0.0611 0  0 0 0.3404 0.9403
+			0.4 0 0  0 0 0.3827 0.9239
+		"/>
+		<MeshTopology name="lines" lines="0 1  1 2  2 3  3 4  4 5  5 6  6 7  7 8  8 9  9 10  10 11  11 12"/>
+		<FixedProjectiveConstraint indices="0 12"/>
+		<BeamInterpolation name="interpolation" radius="0.004" defaultYoungModulus="1e8" defaultPoissonRatio="0.3"/>
+		<AdaptiveBeamForceFieldAndMass interpolation="@interpolation" massDensity="2500"/>
+		<LinearSolverConstraintCorrection/>
+
+		<!-- The points of the tube are given by their abscissa along the cable, then their offset across it -->
+		<Node name="Visual">
+			<CubeTopology name="tube" nx="61" ny="2" nz="2" min="0 -0.004 -0.004" max="0.918 0.004 0.004"/>
+			<OglModel name="visual" position="@tube.position" quads="@tube.quads" color="0.75 0.75 0.78 1"/>
+			<AdaptiveBeamMapping interpolation="@../interpolation" input="@../frames" output="@visual"/>
+		</Node>
+	</Node>
+
+	<Node name="FixedPoints">
+		<MeshOBJLoader name="sphere" filename="mesh/sphere.obj" scale="0.012"/>
+		<Node name="Left">
+			<OglModel name="visual" src="@../sphere" translation="-0.4 0 0" color="0.35 0.38 0.42 1"/>
+		</Node>
+		<Node name="Right">
+			<OglModel name="visual" src="@../sphere" translation="0.4 0 0" color="0.35 0.38 0.42 1"/>
+		</Node>
+	</Node>
+
+	<Node name="Ring">
+		<EulerImplicitIntegrationScheme rayleighStiffness="0" rayleighMass="0.2"/>
+		<CGLinearSolver iterations="25" tolerance="1e-12" threshold="1e-12"/>
+		<MechanicalObject name="frame" template="Rigid3d" position="-0.36 -0.038 0  0 0 0 1"/>
+		<UniformMass vertexMass="0.5 1e-4 [3e-4 0 0,0 3e-4 0,0 0 3e-4]"/>
+		<UncoupledConstraintCorrection/>
+
+		<Node name="Visual">
+			<MeshOBJLoader name="torus" filename="mesh/torus1.obj" scale="0.012" rotation="0 0 90"/>
+			<OglModel name="visual" src="@torus" color="0.95 0.45 0.10 1"/>
+			<RigidMapping input="@../frame" output="@visual"/>
+		</Node>
+	</Node>
+
+	<!-- Keeps the center of the ring on the cable, free to slide -->
+	<AdaptiveBeamSlidingConstraint name="constraint" template="Rigid3d" object1="@Cable/frames" object2="@Ring/frame" interpolation="@Cable/interpolation"/>
+</Node>

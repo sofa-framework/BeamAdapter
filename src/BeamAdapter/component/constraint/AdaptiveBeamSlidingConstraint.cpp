@@ -77,6 +77,7 @@ void AdaptiveBeamSlidingConstraintResolution::store(int line, double* force, boo
         *m_slidingDisp = force[line+2] * m_slidingW;
 }
 
+template class SOFA_BEAMADAPTER_API ProjectionSearch<Rigid3Types>;
 template class SOFA_BEAMADAPTER_API AdaptiveBeamSlidingConstraint<Rigid3Types>;
 
 void registerAdaptiveBeamSlidingConstraint(sofa::core::ObjectFactory* factory)
