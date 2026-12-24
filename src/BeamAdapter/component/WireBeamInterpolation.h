@@ -141,17 +141,12 @@ public:
 
     virtual void getRestTransform(const EdgeID edgeInList, Transform &local0_H_local1_rest);
     
-    void getCurvAbsAtBeam(const EdgeID edgeInList_input, const Real baryCoord_input, Real& x_output) override;
     void getSplineRestTransform(const EdgeID edgeInList, Transform &local_H_local0_rest, Transform &local_H_local1_rest) override;
     
     const BeamSection& getBeamSection(sofa::Index beamId) override;
     void getInterpolationParameters(sofa::Index beamId, Real& _L, Real& _A, Real& _Iy, Real& _Iz, Real& _Asy, Real& _Asz, Real& _J) override;
     void getMechanicalParameters(sofa::Index, Real& youngModulus, Real& cPoisson, Real& massDensity) override;
     
-    bool getApproximateCurvAbs(const Vec3& x_input, const VecCoord& x,  Real& x_output);	// Project a point on the segments, return false if cant project
-
-    
-
     void setPathToRestShape(const std::string &o){m_restShape.setPath(o);}
 
     void getRestTransformOnX(Transform &global_H_local, const Real x)
@@ -166,11 +161,6 @@ public:
             global_H_local.set(Vec3(x,0,0), Quat());
         }
     }
-
-    ///////// for AdaptiveControllers
-    bool isControlled() { return m_isControlled; }
-    void setControlled(bool value) { m_isControlled = value; }
-
 
     SingleLink<WireBeamInterpolation<DataTypes>, WireRestShape<DataTypes>,
     BaseLink::FLAG_STOREPATH|BaseLink::FLAG_STRONGLINK> m_restShape; /*! link on an external rest-shape*/
@@ -205,9 +195,6 @@ public:
         msg_warning() << "Releasing catheter or brokenIn2 mode is not anymore supported. Feature has been removed after release v23.06";
         return 0.0;
     }
-
-protected:
-    bool  m_isControlled{ false };
 };
 
 

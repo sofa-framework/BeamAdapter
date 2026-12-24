@@ -113,6 +113,14 @@ public:
     void getAbsCurvXFromBeam(const sofa::Index beam, Real& x_curv);
     void getAbsCurvXFromBeam(const sofa::Index beam, Real& x_curv_start, Real& x_curv_end);
 
+    /// Projects a point on the segments between the nodes, and gives the position of the closest projection as in getCurvAbsAtBeam().
+    /// Returns false if the point is beyond an extremity (the position is then the one of this extremity)
+    bool getApproximateCurvAbs(const Vec3& x_input, const VecCoord& x, Real& x_output);
+
+    /// True if a controller deploys the beams
+    bool isControlled() { return m_isControlled; }
+    void setControlled(bool value) { m_isControlled = value; }
+
     /// getLength / setLength => provides the rest length of each spline using @sa d_lengthList
     virtual Real getRestTotalLength() = 0;
     Real getLength(const EdgeID edgeInList);
@@ -129,7 +137,10 @@ public:
         type::vector<sofa::Size>& nbP_density) = 0;
     virtual void getNumberOfCollisionSegment(Real& dx, sofa::Size& numLines) = 0;
 
-    virtual void getCurvAbsAtBeam(const EdgeID edgeInList_input, const Real baryCoord_input, Real& x_output) = 0;
+    /// Gives the cumulated length of the beams up to a point, from its beam and its barycentric coordinate in this beam.
+    /// It is the inverse of getBeamAtCurvAbs() only when all the beams are out: the abscissas of an instrument count from its base,
+    /// even when it is partly deployed
+    virtual void getCurvAbsAtBeam(const EdgeID edgeInList_input, const Real baryCoord_input, Real& x_output);
     virtual void getSplineRestTransform(const EdgeID edgeInList, Transform& local_H_local0_rest, Transform& local_H_local1_rest) = 0;
     
     /// Returns the BeamSection @sa m_beamSection corresponding to the given beam
@@ -205,8 +216,7 @@ public:
         SpatialVector& FNode0output, SpatialVector& FNode1output);
 
 protected:
-    
-
+    bool m_isControlled { false };
 
 public:
     /// DATA INPUT (that could change in real-time)
