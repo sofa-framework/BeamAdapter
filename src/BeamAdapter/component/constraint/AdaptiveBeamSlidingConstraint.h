@@ -121,8 +121,8 @@ private:
 
 
 
-/*! When the Newton method doesn't converge when searching for the closest projection on the curve,
- *  we will start a dichotomic search, for now a unoptimized brute force approach.
+/*! Search of the projection of a point on the beams: samples of the current beam are compared, then of a smaller interval around
+ *  the closest one, or of the next beam if it is at an extremity, for now an unoptimized brute force approach.
  */
 template<class DataTypes>
 class ProjectionSearch
@@ -141,7 +141,6 @@ public:
         : m_interpolation(inter),
         m_x(vecX),
         m_target(x_input),
-        m_found(false),
         m_tolerance(tol),
         m_totalIterations(0),
         m_dichotomicIterations(0),
@@ -152,15 +151,12 @@ public:
     WireBeamInterpolation<DataTypes>* m_interpolation; 			///< The interpolation using this class
     const VecCoord& m_x;											///< The positions of the beams we are working on*/
     Vec3 m_target;												///< The point to be projected on the curve*/
-    bool m_found;													///< True when the estimation is acceptable for the given tolerance*/
     Real m_tolerance;												///< Tolerance for the end of the search (projection of the estimation on the tangent is < than tolerance)*/
-    unsigned int m_beamIndex;									///< The current beam for the search
+    unsigned int m_beamIndex{0};								///< The current beam for the search
     unsigned int m_totalIterations;											///< # of iterations (including beam changes)
     unsigned int m_dichotomicIterations;										///< # of iterations for the current beam
     int m_searchDirection;										///< When we change beam, which direction is it ?
-    Real m_e;
-    Real m_le;
-    Real m_de;												///< Current estimation of the projection, its value in the current beam ([0,1]), and its distance to the target
+    Real m_e;													///< Current estimation of the abscissa of the projection
     Real m_beamStart, m_beamEnd;									///< Abscissa of the current beam extremities
     Real m_segStart, m_segEnd;										///< Abscissa of the current search segment extremities
     Real range, rangeSampling;									    ///< The length of the current search segment, and the distance between 2 sampling points
@@ -173,7 +169,6 @@ public:
 
     bool doSearch(Real& result);
     void initSearch(Real curvAbs);
-    void newtonMethod();
     bool changeCurrentBeam(int index);
     Real computeDistAtCurvAbs(Real curvAbs);
     bool testForProjection(Real curvAbs);
@@ -181,6 +176,7 @@ public:
 
 
 #if !defined(SOFA_PLUGIN_BEAMADAPTER_ADAPTIVEBEAMSLIDINGCONSTRAINT_CPP)
+extern template class SOFA_BEAMADAPTER_API ProjectionSearch<defaulttype::Rigid3Types>;
 extern template class SOFA_BEAMADAPTER_API AdaptiveBeamSlidingConstraint<defaulttype::Rigid3Types>;
 #endif
 

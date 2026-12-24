@@ -43,6 +43,8 @@ using sofa::core::objectmodel::New ;
 using sofa::core::objectmodel::BaseData ;
 using sofa::component::statecontainer::MechanicalObject ;
 
+#include <sofa/simpleapi/SimpleApi.h>
+
 #include <BeamAdapter/component/constraint/AdaptiveBeamSlidingConstraint.h>
 #include <BeamAdapter/component/WireBeamInterpolation.h>
 
@@ -86,6 +88,115 @@ TYPED_TEST_SUITE(AdaptiveBeamSlidingConstraintTest, DataTypes);
 
 TYPED_TEST(AdaptiveBeamSlidingConstraintTest, NormalBehavior) {
     this->normalBehavior() ;
+}
+
+
+/// Points along beams
+class SlidingOnBeam_test : public sofa::testing::BaseTest
+{
+public:
+    void doSetUp() override
+    {
+        sofa::simpleapi::importPlugin("BeamAdapter");
+        sofa::simpleapi::importPlugin(Sofa.Component.AnimationLoop);
+        sofa::simpleapi::importPlugin(Sofa.Component.Constraint.Lagrangian.Correction);
+        sofa::simpleapi::importPlugin(Sofa.Component.Constraint.Lagrangian.Solver);
+        sofa::simpleapi::importPlugin(Sofa.Component.Constraint.Projective);
+        sofa::simpleapi::importPlugin(Sofa.Component.IntegrationScheme.Backward);
+        sofa::simpleapi::importPlugin(Sofa.Component.LinearSolver.Direct);
+        sofa::simpleapi::importPlugin(Sofa.Component.SolidMechanics.Spring);
+        sofa::simpleapi::importPlugin(Sofa.Component.StateContainer);
+        sofa::simpleapi::importPlugin(Sofa.Component.Topology.Container.Dynamic);
+        sofa::simpleapi::importPlugin(Sofa.Component.Topology.Container.Grid);
+    }
+
+    void doTearDown() override
+    {
+        if (m_root != nullptr)
+            sofa::simulation::node::unload(m_root);
+    }
+
+    void loadScene(const std::string& scene, int nbSteps = 0)
+    {
+        m_root = SceneLoaderXML::loadFromMemory("testscene", scene.c_str());
+        ASSERT_NE(m_root.get(), nullptr);
+        sofa::simulation::node::initRoot(m_root.get());
+        for (int i = 0; i < nbSteps; ++i)
+            sofa::simulation::node::animate(m_root.get());
+    }
+
+    /// Scene with constraints
+    static std::string scene(const std::string& gravity, const std::string& dt, const std::string& content)
+    {
+        return
+            "<Node name='Root' gravity='" + gravity + "' dt='" + dt + "'>                                                     "
+            "   <FreeMotionAnimationLoop/>                                                                                    "
+            "   <BlockGaussSeidelConstraintSolver name='solver' tolerance='1e-10' maxIterations='1000'/>                      "
+            + content +
+            "</Node>                                                                                                          ";
+    }
+
+    /// Instrument of length 100, straight along x when nothing bends it. It comes out of the origin at the given speed
+    static std::string deployingWire(const std::string& name, const std::string& speed, const std::string& youngModulus = "20000")
+    {
+        return
+            "<Node name='" + name + "Shape'>                                                                                  "
+            "   <RodStraightSection name='Section' youngModulus='" + youngModulus + "' radius='0.9' massDensity='0.00000155'  "
+            "       length='100' nbBeams='20' nbEdgesCollis='20' nbEdgesVisu='20'/>                                           "
+            "   <WireRestShape name='RestShape' template='Rigid3d' wireMaterials='@Section'/>                                 "
+            "   <EdgeSetTopologyContainer/> <EdgeSetTopologyModifier/>                                                        "
+            "</Node>                                                                                                          "
+            "<Node name='" + name + "'>                                                                                       "
+            "   <EulerImplicitIntegrationScheme rayleighStiffness='0' rayleighMass='0'/> <BTDLinearSolver/>                   "
+            "   <RegularGridTopology n='40 1 1' min='0 0 0' max='0 0 0'/>                                                     "
+            "   <MechanicalObject name='frames' template='Rigid3d'/>                                                          "
+            "   <WireBeamInterpolation name='interpolation' WireRestShape='@../" + name + "Shape/RestShape'/>                 "
+            "   <AdaptiveBeamForceFieldAndMass interpolation='@interpolation'/>                                               "
+            "   <InterventionalRadiologyController name='controller' template='Rigid3d' instruments='interpolation'           "
+            "       startingPos='0 0 0 0 0 0 1' xtip='0' speed='" + speed + "'/>                                              "
+            "   <FixedProjectiveConstraint indices='0'/>                                                                      "
+            "   <RestShapeSpringsForceField points='@controller.indexFirstNode' angularStiffness='1e8' stiffness='1e8'/>      "
+            "   <LinearSolverConstraintCorrection wire_optimization='true'/>                                                  "
+            "</Node>                                                                                                          ";
+    }
+
+    /// The abscissas of an instrument count from its base, also when it is only partly out
+    void testSearchOnDeployingWire();
+
+protected:
+    Node::SPtr m_root = nullptr;
+};
+
+
+void SlidingOnBeam_test::testSearchOnDeployingWire()
+{
+    loadScene(scene("0 0 0", "0.01", deployingWire("Wire", "40")), 100);
+
+    auto* interpolation = m_root->get<WireBeamInterpolation<Rigid3Types> >(sofa::core::objectmodel::BaseContext::SearchDown);
+    ASSERT_NE(interpolation, nullptr);
+    const auto positions = interpolation->getMState()->readPositions();
+
+    SReal deployedLength = 0;
+    for (sofa::Index i = 0; i < interpolation->getNumBeams(); ++i)
+        deployedLength += interpolation->getLength(i);
+    ASSERT_NEAR(deployedLength, 40, 1e-6); // of 100, straight along x
+
+    for (const SReal x : {3.2, 20.3, 38.9})
+    {
+        SReal abscissa = -1;
+        for (const std::string step : {"unknown abscissa", "abscissa of the previous step"})
+        {
+            ProjectionSearch<Rigid3Types> search(interpolation, {x, 0.5, 0}, positions.ref(), abscissa, 1e-5);
+            EXPECT_TRUE(search.doSearch(abscissa)) << "x " << x << ", " << step;
+            EXPECT_NEAR(abscissa, 60 + x, 1e-4) << "x " << x << ", " << step;
+        }
+    }
+}
+
+
+TEST_F(SlidingOnBeam_test, searchOnDeployingWire)
+{
+    testSearchOnDeployingWire();
 }
 
 }
