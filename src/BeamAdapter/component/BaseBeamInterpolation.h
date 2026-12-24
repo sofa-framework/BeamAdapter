@@ -129,7 +129,10 @@ public:
         type::vector<sofa::Size>& nbP_density) = 0;
     virtual void getNumberOfCollisionSegment(Real& dx, sofa::Size& numLines) = 0;
 
-    virtual void getCurvAbsAtBeam(const EdgeID edgeInList_input, const Real baryCoord_input, Real& x_output) = 0;
+    /// Gives the cumulated length of the beams up to a point, from its beam and its barycentric coordinate in this beam.
+    /// It is the inverse of getBeamAtCurvAbs() only when all the beams are out: the abscissas of an instrument count from its base,
+    /// even when it is partly deployed
+    virtual void getCurvAbsAtBeam(const EdgeID edgeInList_input, const Real baryCoord_input, Real& x_output);
     virtual void getSplineRestTransform(const EdgeID edgeInList, Transform& local_H_local0_rest, Transform& local_H_local1_rest) = 0;
     
     /// Returns the BeamSection @sa m_beamSection corresponding to the given beam

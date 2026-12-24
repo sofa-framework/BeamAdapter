@@ -196,6 +196,17 @@ void BaseBeamInterpolation<DataTypes>::addBeam(const EdgeID eID, const Real leng
 }
 
 
+template<class DataTypes>
+void BaseBeamInterpolation<DataTypes>::getCurvAbsAtBeam(const EdgeID edgeInList_input, const Real baryCoord_input, Real& x_output)
+{
+    x_output = 0;
+    for (EdgeID i = 0; i < edgeInList_input; i++)
+        x_output += this->getLength(i);
+
+    x_output += this->getLength(edgeInList_input) * baryCoord_input;
+}
+
+
 template <class DataTypes>
 void BaseBeamInterpolation<DataTypes>::getAbsCurvXFromBeam(const sofa::Index beam, Real& x_curv)
 {
