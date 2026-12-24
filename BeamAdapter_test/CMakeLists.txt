@@ -11,6 +11,7 @@ set(SOURCE_FILES
     component/controller/InterventionalRadiologyController_test.cpp
     component/constraint/AdaptiveBeamSlidingConstraintTest.cpp
     component/forcefield/AdaptiveBeamForceFieldAndMassTest.cpp
+    component/mapping/AdaptiveBeamMapping_test.cpp
     component/model/WireRestShape_test.cpp
 )
 

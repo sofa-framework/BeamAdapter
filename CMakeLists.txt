@@ -28,8 +28,11 @@ set(HEADER_FILES
 
     ${BEAMADAPTER_SRC}/component/constraint/AdaptiveBeamSlidingConstraint.h
     ${BEAMADAPTER_SRC}/component/constraint/AdaptiveBeamSlidingConstraint.inl
+    ${BEAMADAPTER_SRC}/component/constraint/AdaptiveBeamSlidingConstraintResolution.h
     ${BEAMADAPTER_SRC}/component/constraint/AdaptiveBeamLengthConstraint.h
     ${BEAMADAPTER_SRC}/component/constraint/AdaptiveBeamLengthConstraint.inl
+    ${BEAMADAPTER_SRC}/component/constraint/ProjectionSearch.h
+    ${BEAMADAPTER_SRC}/component/constraint/ProjectionSearch.inl
 
     ${BEAMADAPTER_SRC}/component/controller/AdaptiveBeamController.h
     ${BEAMADAPTER_SRC}/component/controller/AdaptiveBeamController.inl
@@ -81,7 +84,9 @@ set(SOURCE_FILES
     ${BEAMADAPTER_SRC}/component/WireBeamInterpolation.cpp
 
     ${BEAMADAPTER_SRC}/component/constraint/AdaptiveBeamSlidingConstraint.cpp
+    ${BEAMADAPTER_SRC}/component/constraint/AdaptiveBeamSlidingConstraintResolution.cpp
     ${BEAMADAPTER_SRC}/component/constraint/AdaptiveBeamLengthConstraint.cpp
+    ${BEAMADAPTER_SRC}/component/constraint/ProjectionSearch.cpp
 
     ${BEAMADAPTER_SRC}/component/controller/AdaptiveBeamController.cpp
     ${BEAMADAPTER_SRC}/component/controller/BeamAdapterActionController.cpp

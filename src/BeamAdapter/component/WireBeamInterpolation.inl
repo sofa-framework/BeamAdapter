@@ -150,19 +150,6 @@ void WireBeamInterpolation<DataTypes>::getSplineRestTransform(const EdgeID edgeI
 
 
 template<class DataTypes>
-void WireBeamInterpolation<DataTypes>::getCurvAbsAtBeam(const EdgeID edgeInList_input, const Real baryCoord_input, Real& x_output)
-{
-    ///TODO(dmarchal 2017-05-17): Please tell who and when it will be done.
-    // TODO : version plus complete prenant en compte les coupures et autres particularites de ce modele ?
-    x_output = 0;
-    for(unsigned int i=0; i<edgeInList_input; i++)
-        x_output += this->getLength(i);
-
-    x_output += this->getLength(edgeInList_input) * baryCoord_input;
-}
-
-
-template<class DataTypes>
 const BeamSection& WireBeamInterpolation<DataTypes>::getBeamSection(sofa::Index beamId)
 {
     Real x_curv = 0;
@@ -193,73 +180,6 @@ void WireBeamInterpolation<DataTypes>::getMechanicalParameters(sofa::Index beamI
     this->getAbsCurvXFromBeam(beamId, x_curv);
     this->m_restShape->getMechanicalParametersAtX(x_curv, youngModulus, cPoisson, massDensity);
 }
-
-
-template<class DataTypes>
-bool WireBeamInterpolation<DataTypes>::getApproximateCurvAbs(const Vec3& x_input, const VecCoord& x, Real& x_output)
-{
-    if(x.size() <= 1)
-    {
-        x_output = 0.0;
-        return false;
-    }
-
-    // Initialize with the first vertex
-    Transform globalHlocal0, globalHlocal1;
-    this->computeTransform(0, globalHlocal0, globalHlocal1, x);
-    Real closestDist = (x_input-globalHlocal0.getOrigin()).norm2();
-    Real beamBary = 0.0;
-    bool projected = false;
-    sofa::Index beamIndex = 0;
-
-    // Just look for the closest point on the curve
-    // Returns false if this point is not a projection on the curve
-    const auto nb = this->getNumBeams();
-    for(unsigned int i=0; i<nb; i++)	// Check each segment and each vertex
-    {
-        this->computeTransform(i, globalHlocal0, globalHlocal1, x);
-        Vec3 A = globalHlocal0.getOrigin(), B = globalHlocal1.getOrigin();
-        Real r = ((x_input-A) * (B-A)) / (B-A).norm2();
-
-        if(r >= 0 && r <= 1)
-        {
-            Vec3 proj = A + (B-A) * r;
-            double dist = (x_input-proj).norm2();
-            if(dist < closestDist)
-            {
-                beamIndex = i;
-                beamBary = r;
-                projected = true;
-                closestDist = dist;
-            }
-        }
-        else if(i != nb-1) // Also check vertices between segments (not the last one)
-        {
-            double dist = (x_input-B).norm2();
-            if(dist < closestDist)
-            {
-                beamIndex = i;
-                beamBary = 1.0;
-                projected = true;
-                closestDist = dist;
-            }
-        }
-    }
-
-    // Also test the last vertex
-    double dist = (x_input-globalHlocal1.getOrigin()).norm2();
-    if(dist < closestDist)
-    {
-        beamIndex = nb - 1;
-        beamBary = 1.0;
-        projected = false;
-    }
-
-    // We know the beam the point can be projected to, translate that to an abscissa
-    getCurvAbsAtBeam(beamIndex, beamBary, x_output);
-    return projected;
-}
-
 
 
 template<class DataTypes>
