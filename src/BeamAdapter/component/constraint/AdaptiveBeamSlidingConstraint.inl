@@ -302,81 +302,36 @@ bool ProjectionSearch<DataTypes>::doSearch(Real& result)
 {
     initSearch(m_e);
 
-    // Do one pass of the newton method
-    newtonMethod();
-
-    Real dist = computeDistAtCurvAbs(m_e);
-
-    // If the new estimate is good, go with it
-    if (m_found)
+    while (m_totalIterations < m_interpolation->getNumBeams() + 10 && m_dichotomicIterations < 10)
     {
-        result = m_e;
-        return testForProjection(result);
-    }
+        m_totalIterations++;
+        m_dichotomicIterations++;
 
-    // Look if the new estimate is closer to the target than the previous estimate
-    if (dist < m_de)
-    {
-        // If it is, continue with the newton method, it should converge fast
-        while (m_totalIterations < m_interpolation->getNumBeams() + 1)
+        // We will compute 10 samples
+        range = m_segEnd - m_segStart;
+        rangeSampling = range / s_sampling;
+        for (unsigned int i = 0; i <= s_sampling; i++)
         {
-            m_de = dist;
-            newtonMethod();
-            m_totalIterations++;
-
-            if (m_found)
-            {
-                // Go back to global curv abs
-                result = m_beamStart + (m_beamEnd - m_beamStart) * m_le;
-                return testForProjection(result);
-            }
-
-            dist = computeDistAtCurvAbs(m_e);
-            if (dist > m_de)	// Diverging
-                break;
-
-            if (m_le < 0 || m_le > 1)	// We have to change beam, use the dichotomic method instead
-                break;
+            Real curvAbs = m_segStart + rangeSampling * (Real)i;
+            m_distTab[i] = computeDistAtCurvAbs(curvAbs);
         }
-    }
-
-    // If the estimate is outside the beam, or is further than the previous one, change beam
-    //  and use a dichotomic search until we find a solution
-    if (!m_found)
-    {
-        m_totalIterations = 0;
-
-        while (m_totalIterations < m_interpolation->getNumBeams() + 10 && m_dichotomicIterations < 10)
+        unsigned int minIndex = std::min_element(m_distTab, m_distTab + s_sampling + 1) - m_distTab;	// Where is the minimum
+        m_e = m_segStart + rangeSampling * minIndex;
+        if (testForProjection(m_e))
         {
-            m_totalIterations++;
-            m_dichotomicIterations++;
+            result = m_e;
+            return true;
+        }
 
-            // We will compute 10 samples
-            range = m_segEnd - m_segStart;
-            rangeSampling = range / s_sampling;
-            for (unsigned int i = 0; i <= s_sampling; i++)
-            {
-                Real curvAbs = m_segStart + rangeSampling * (Real)i;
-                m_distTab[i] = computeDistAtCurvAbs(curvAbs);
-            }
-            unsigned int minIndex = std::min_element(m_distTab, m_distTab + s_sampling + 1) - m_distTab;	// Where is the minimum
-            m_e = m_segStart + rangeSampling * minIndex;
-            if (testForProjection(m_e))
-            {
-                result = m_e;
-                return true;
-            }
-
-            // If the minium is at one extremity, change beam
-            if (minIndex == 0)
-                changeCurrentBeam(m_beamIndex - 1);
-            else if (minIndex == s_sampling)
-                changeCurrentBeam(m_beamIndex + 1);
-            else
-            {	// We continue the search with a smaller interval (keeping only 3 points)
-                m_segStart = m_e - rangeSampling;
-                m_segEnd = m_e + rangeSampling;
-            }
+        // If the minium is at one extremity, change beam
+        if (minIndex == 0)
+            changeCurrentBeam(m_beamIndex - 1);
+        else if (minIndex == s_sampling)
+            changeCurrentBeam(m_beamIndex + 1);
+        else
+        {	// We continue the search with a smaller interval (keeping only 3 points)
+            m_segStart = m_e - rangeSampling;
+            m_segEnd = m_e + rangeSampling;
         }
     }
 
@@ -391,54 +346,22 @@ void ProjectionSearch<DataTypes>::initSearch(Real curvAbs)
     if (m_e < 0)
     {
         m_beamIndex = 0;
-        m_le = 0;
     }
     else if (m_e > m_interpolation->getRestTotalLength())
     {
         m_beamIndex = m_interpolation->getNumBeams() - 1;
-        m_le = 1;
     }
     else
-        m_interpolation->getBeamAtCurvAbs(m_e, m_beamIndex, m_le);
+    {
+        Real baryCoord;
+        m_interpolation->getBeamAtCurvAbs(m_e, m_beamIndex, baryCoord);
+    }
 
     m_searchDirection = 0;
     m_interpolation->getAbsCurvXFromBeam(m_beamIndex, m_beamStart, m_beamEnd);
     m_segStart = m_beamStart;
     m_segEnd = m_beamEnd;
     m_interpolation->getSplinePoints(m_beamIndex, m_x, P0, P1, P2, P3);
-    m_de = computeDistAtCurvAbs(m_e);
-}
-
-template<class DataTypes>
-void ProjectionSearch<DataTypes>::newtonMethod()
-{
-    Real bx = m_le, bx2 = bx * bx, bx3 = bx2 * bx;
-    Real obx = 1 - bx, obx2 = obx * obx, obx3 = obx2 * obx;
-    Vec3 P = P0 * obx3 + P1 * 3 * bx * obx2 + P2 * 3 * bx2 * obx + P3 * bx3;
-    Vec3 dP = P0 * (-3 * obx2) + P1 * (3 - 12 * bx + 9 * bx2) + P2 * (6 * bx - 9 * bx2) + P3 * (3 * bx2);
-    Real f_x = dot((m_target - P), dP);
-
-    if (f_x == 0.0 || fabs(f_x) / dP.norm() < m_tolerance) // reach convergence
-    {
-        m_interpolation->getCurvAbsAtBeam(m_beamIndex, m_le, m_e);
-        m_found = true;
-        return;
-    }
-    Vec3 d2P = P0 * 6 * (1 - bx) + P1 * (-12 + 18 * bx) + P2 * (6 - 18 * bx) + P3 * 6 * bx;
-
-    Real df_x = dot(-dP, dP) + dot((m_target - P), d2P);
-
-    if (fabs(df_x) < 1e-5 * m_tolerance)
-    {
-        return;
-    }
-
-    Real d_bx = -f_x / df_x;
-    m_le += d_bx;
-
-    m_e = m_beamStart + (m_beamEnd - m_beamStart) * m_le;
-
-    // NOTE : bx+d_bx-1.0 ne donne pas une estimation correcte de la position dans l'autre beam, puisque sa longueur peut �tre diff�rente !
 }
 
 template<class DataTypes>
