@@ -116,6 +116,30 @@ struct BeamInterpolationTest : public  sofa::testing::BaseSimulationTest,
         ASSERT_FLOAT_EQ(defaultValue, value);
     }
 
+    /// A point is found from its abscissa along the beams, and the other way round
+    void checkBeamAtCurvAbs()
+    {
+        const Node::SPtr root = createSingleBeam();
+
+        BeamInterpolation<Rigid3dTypes>* beamInterpolation = nullptr;
+        root->getTreeObject(beamInterpolation);
+        ASSERT_NE(beamInterpolation, nullptr);
+
+        const SReal beamLength = 100. / 199; // 199 beams along a line of length 100
+        for (const SReal abscissa : {0., 0.1, 12.3, 50., 99.9, 100.})
+        {
+            unsigned int beam = sofa::InvalidID;
+            SReal baryCoord = -1;
+            beamInterpolation->getBeamAtCurvAbs(abscissa, beam, baryCoord);
+            ASSERT_LT(beam, 199u) << "abscissa " << abscissa;
+            EXPECT_NEAR(beam + baryCoord, abscissa / beamLength, 1e-6) << "abscissa " << abscissa;
+
+            SReal foundAbscissa = -1;
+            beamInterpolation->getCurvAbsAtBeam(beam, baryCoord, foundAbscissa);
+            EXPECT_NEAR(foundAbscissa, abscissa, 1e-6) << "beam " << beam << " at " << baryCoord;
+        }
+    }
+
     void checkCreation()
     {
         Node::SPtr root = createSingleBeam();
@@ -208,6 +232,10 @@ static std::vector<std::vector<std::string>> teststrings ={
 
 TEST_P(BeamInterpolationTest, checkMinimalScene) {
     ASSERT_NO_THROW(this->simpleScene(GetParam())) ;
+}
+
+TEST_F(BeamInterpolationTest, checkBeamAtCurvAbs) {
+    this->checkBeamAtCurvAbs();
 }
 
 TEST_F(BeamInterpolationTest, checkCreation) {

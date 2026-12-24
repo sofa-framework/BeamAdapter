@@ -141,7 +141,6 @@ public:
 
     virtual void getRestTransform(const EdgeID edgeInList, Transform &local0_H_local1_rest);
     
-    void getCurvAbsAtBeam(const EdgeID edgeInList_input, const Real baryCoord_input, Real& x_output) override;
     void getSplineRestTransform(const EdgeID edgeInList, Transform &local_H_local0_rest, Transform &local_H_local1_rest) override;
     
     const BeamSection& getBeamSection(sofa::Index beamId) override;
