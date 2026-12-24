@@ -46,6 +46,7 @@ using sofa::component::statecontainer::MechanicalObject ;
 #include <sofa/simpleapi/SimpleApi.h>
 
 #include <BeamAdapter/component/constraint/AdaptiveBeamSlidingConstraint.h>
+#include <BeamAdapter/component/constraint/ProjectionSearch.h>
 #include <BeamAdapter/component/BeamInterpolation.h>
 #include <BeamAdapter/component/WireBeamInterpolation.h>
 #include <BeamAdapter/component/controller/InterventionalRadiologyController.h>

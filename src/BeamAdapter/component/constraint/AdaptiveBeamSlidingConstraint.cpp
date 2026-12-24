@@ -42,45 +42,6 @@ using sofa::defaulttype::Rigid3Types;
 namespace beamadapter
 {
 
-AdaptiveBeamSlidingConstraintResolution::AdaptiveBeamSlidingConstraintResolution(double* sliding)
-    : ConstraintResolution(3)
-     ,m_slidingDisp(sliding)
-{
-}
-
-void AdaptiveBeamSlidingConstraintResolution::resolution(int line, double** w, double* d, double* force, double* dfree)
-{
-    SOFA_UNUSED(dfree);
-    resolution(line,w,d,force);
-}
-
-void AdaptiveBeamSlidingConstraintResolution::resolution(int line, double** w, double* d, double* force)
-{
-    double f[2] = {force[line], force[line+1]};
-
-    // there is no compliance in a direction where neither the beam nor the point can move
-    if (w[line][line] != 0.0)
-        force[line] -= d[line] / w[line][line];
-    d[line+1] += w[line+1][line] * (force[line]-f[0]);
-    if (w[line+1][line+1] != 0.0)
-        force[line+1] -= d[line+1] / w[line+1][line+1];
-    d[line+2] += w[line+2][line] * (force[line]-f[0]) + w[line+2][line+1] * (force[line+1]-f[1]);
-}
-
-void AdaptiveBeamSlidingConstraintResolution::init(int line, double** w, double* force)
-{
-    SOFA_UNUSED(force);
-    m_slidingW = w[line+2][line+2];
-}
-
-void AdaptiveBeamSlidingConstraintResolution::store(int line, double* force, bool convergence)
-{
-    SOFA_UNUSED(convergence);
-    if(m_slidingDisp)
-        *m_slidingDisp = force[line+2] * m_slidingW;
-}
-
-template class SOFA_BEAMADAPTER_API ProjectionSearch<Rigid3Types>;
 template class SOFA_BEAMADAPTER_API AdaptiveBeamSlidingConstraint<Rigid3Types>;
 
 void registerAdaptiveBeamSlidingConstraint(sofa::core::ObjectFactory* factory)
