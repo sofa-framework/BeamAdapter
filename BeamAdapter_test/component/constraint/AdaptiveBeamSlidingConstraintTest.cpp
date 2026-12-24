@@ -413,7 +413,7 @@ void SlidingOnBeam_test::testPendulums()
         {
             const auto& point = positions[i].getCenter();
             const SReal angle = std::atan2(point[0], -point[1]) * 180 / M_PI;
-            ASSERT_NEAR(point.norm(), 1, 1e-3) << "point " << i << " at " << angle << " degrees, step " << step;
+            ASSERT_NEAR(point.norm(), 1, 1e-5) << "point " << i << " at " << angle << " degrees, step " << step;
             ASSERT_LT(std::abs(angle), std::abs(startAngles[i]) + 0.1) << "point " << i << ", step " << step;
             if (angle * startAngles[i] < 0)
                 otherSide[i] = std::max(otherSide[i], std::abs(angle));

@@ -22,6 +22,7 @@
 #pragma once
 
 //////////////////////// Inclusion of headers...from wider to narrower/closer //////////////////////
+#include <sofa/core/ConstraintParams.h>
 #include <sofa/core/behavior/PairInteractionConstraint.h>
 #include <BeamAdapter/component/BaseBeamInterpolation.h>
 
@@ -79,6 +80,18 @@ public:
 
 
     /////////////////////////// Inherited from BaseConstraint //////////////////////////////////////
+
+    /// The projections on the beam are computed at the free positions, as the violations (by default, they would be the ones of
+    /// the beginning of the step)
+    void buildConstraintMatrix(const ConstraintParams* cParams, core::MultiMatrixDerivId cId, unsigned int &cIndex) override
+    {
+        if (cParams)
+        {
+            buildConstraintMatrix(cParams, *cId[mstate1.get()].write(), *cId[mstate2.get()].write(), cIndex,
+                                  *cParams->readX(mstate1.get()), *cParams->readX(mstate2.get()));
+        }
+    }
+
     virtual void buildConstraintMatrix(const ConstraintParams* cParams,
                                        DataMatrixDeriv &c1, DataMatrixDeriv &c2,
                                        unsigned int &cIndex,
