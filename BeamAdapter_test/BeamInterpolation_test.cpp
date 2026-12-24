@@ -136,6 +136,44 @@ struct BeamInterpolationTest : public  sofa::testing::BaseSimulationTest,
         checkDataInitialization(beamInterpolation->d_poissonRatio, beamInterpolation->m_defaultPoissonRatio, nbBeam, 0.4);
     }
 
+    /// Three beams of length 1, 2 and 3, one after the other. The attributes are added to the BeamInterpolation
+    Node::SPtr createThreeBeams(const string& attributes = "")
+    {
+        const string scene =
+            "<?xml version='1.0'?>"
+            "<Node name='Root' gravity='0 0 0' dt='0.01'>"
+            "    <MeshTopology name='mesh' edges='0 1  1 2  2 3'/>"
+            "    <MechanicalObject template='Rigid3d' name='DOFs' position='0 0 0 0 0 0 1  1 0 0 0 0 0 1  3 0 0 0 0 0 1  6 0 0 0 0 0 1'/>"
+            "    <BeamInterpolation name='Interpol' radius='0.1' " + attributes + "/>"
+            "</Node>";
+
+        Node::SPtr root = SceneLoaderXML::loadFromMemory("threeBeams", scene.c_str());
+        sofa::simulation::node::initRoot(root.get());
+
+        return root;
+    }
+
+    /// The beams follow one another along the curve: each one starts where the previous one ends
+    void checkCurvAbs(const Node::SPtr& root)
+    {
+        BeamInterpolation<Rigid3dTypes>* beamInterpolation = nullptr;
+        root->getTreeObject(beamInterpolation);
+        ASSERT_NE(beamInterpolation, nullptr);
+
+        const std::vector<SReal> nodes { 0, 1, 3, 6 };
+        ASSERT_EQ(beamInterpolation->getNumBeams(), nodes.size() - 1);
+        ASSERT_EQ(beamInterpolation->d_curvAbsList.getValue().size(), nodes.size() - 1);
+
+        for (sofa::Index i = 0; i < beamInterpolation->getNumBeams(); ++i)
+        {
+            SReal start = -1, end = -1;
+            beamInterpolation->getAbsCurvXFromBeam(i, start, end);
+            EXPECT_NEAR(start, nodes[i], 1e-10) << "beam " << i;
+            EXPECT_NEAR(end, nodes[i + 1], 1e-10) << "beam " << i;
+        }
+        EXPECT_NEAR(beamInterpolation->getRestTotalLength(), nodes.back(), 1e-10);
+    }
+
     void simpleScene(const std::vector<std::string>& lines)
     {
         assert(lines.size()==3);
@@ -212,6 +250,25 @@ TEST_P(BeamInterpolationTest, checkMinimalScene) {
 
 TEST_F(BeamInterpolationTest, checkCreation) {
     ASSERT_NO_THROW(this->checkCreation());
+}
+
+TEST_F(BeamInterpolationTest, checkCurvAbsFromTopology) {
+    const Node::SPtr root = this->createThreeBeams();
+    this->checkCurvAbs(root);
+}
+
+TEST_F(BeamInterpolationTest, checkCurvAbsAfterReset) {
+    const Node::SPtr root = this->createThreeBeams();
+    sofa::simulation::node::reset(root.get());
+    this->checkCurvAbs(root);
+}
+
+/// Everything is given but the abscissas: nothing is computed from the topology
+TEST_F(BeamInterpolationTest, checkCurvAbsFromGivenLengths) {
+    const string identity = "0 0 0 0 0 0 1  0 0 0 0 0 0 1  0 0 0 0 0 0 1";
+    const Node::SPtr root = this->createThreeBeams("edgeList='0 1 2' lengthList='1 2 3' "
+        "DOF0TransformNode0='" + identity + "' DOF1TransformNode1='" + identity + "'");
+    this->checkCurvAbs(root);
 }
 
 INSTANTIATE_TEST_SUITE_P(checkMinimalScene,
