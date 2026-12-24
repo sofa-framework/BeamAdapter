@@ -231,6 +231,9 @@ void BeamInterpolation<DataTypes>::init()
         auto lengthList = sofa::helper::getWriteOnlyAccessor(this->d_lengthList);
         lengthList.clear();
 
+        // to be computed again, from the new lengths
+        sofa::helper::getWriteOnlyAccessor(this->d_curvAbsList).clear();
+
         const auto edgeListSize = this->d_edgeList.getValue().size();
         unsigned int nd0Id=0, nd1Id=0;
 
@@ -276,6 +279,20 @@ void BeamInterpolation<DataTypes>::init()
             }
 
 
+        }
+    }
+
+    // The beams follow one another along the curve: their abscissas are the cumulated lengths
+    if (this->d_curvAbsList.getValue().size() != this->d_lengthList.getValue().size())
+    {
+        auto curvAbsList = sofa::helper::getWriteOnlyAccessor(this->d_curvAbsList);
+        curvAbsList.clear();
+
+        Real abscissa = 0;
+        for (const auto length : this->d_lengthList.getValue())
+        {
+            curvAbsList.push_back(Vec2(abscissa, abscissa + length));
+            abscissa += length;
         }
     }
 
