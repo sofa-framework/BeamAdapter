@@ -151,20 +151,6 @@ public:
 
     /// computeActualLength => given the 4 control points of the spline, it provides an estimate of the length (using gauss points integration)
    
-    virtual void getCurvAbsAtBeam(const EdgeID edgeInList_input, const Real baryCoord_input, Real& x_output) override
-    {
-        SOFA_UNUSED(edgeInList_input);
-        SOFA_UNUSED(baryCoord_input);
-        SOFA_UNUSED(x_output);
-    }
-    virtual void getBeamAtCurvAbs(const Real  x_input, unsigned int& edgeInList_output, Real& baryCoord_output, unsigned int start = 0) override
-    {
-        SOFA_UNUSED(x_input);
-        SOFA_UNUSED(edgeInList_output);
-        SOFA_UNUSED(baryCoord_output);
-        SOFA_UNUSED(start);
-    }
-
     Data<helper::OptionsGroup>   crossSectionShape;
 
     /// Circular Cross Section
