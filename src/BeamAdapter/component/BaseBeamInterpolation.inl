@@ -197,6 +197,72 @@ void BaseBeamInterpolation<DataTypes>::addBeam(const EdgeID eID, const Real leng
 
 
 template<class DataTypes>
+bool BaseBeamInterpolation<DataTypes>::getApproximateCurvAbs(const Vec3& x_input, const VecCoord& x, Real& x_output)
+{
+    if(x.size() <= 1)
+    {
+        x_output = 0.0;
+        return false;
+    }
+
+    // Initialize with the first vertex
+    Transform globalHlocal0, globalHlocal1;
+    this->computeTransform(0, globalHlocal0, globalHlocal1, x);
+    Real closestDist = (x_input-globalHlocal0.getOrigin()).norm2();
+    Real beamBary = 0.0;
+    bool projected = false;
+    sofa::Index beamIndex = 0;
+
+    // Just look for the closest point on the curve
+    // Returns false if this point is not a projection on the curve
+    const auto nb = this->getNumBeams();
+    for(unsigned int i=0; i<nb; i++)	// Check each segment and each vertex
+    {
+        this->computeTransform(i, globalHlocal0, globalHlocal1, x);
+        Vec3 A = globalHlocal0.getOrigin(), B = globalHlocal1.getOrigin();
+        Real r = ((x_input-A) * (B-A)) / (B-A).norm2();
+
+        if(r >= 0 && r <= 1)
+        {
+            Vec3 proj = A + (B-A) * r;
+            double dist = (x_input-proj).norm2();
+            if(dist < closestDist)
+            {
+                beamIndex = i;
+                beamBary = r;
+                projected = true;
+                closestDist = dist;
+            }
+        }
+        else if(i != nb-1) // Also check vertices between segments (not the last one)
+        {
+            double dist = (x_input-B).norm2();
+            if(dist < closestDist)
+            {
+                beamIndex = i;
+                beamBary = 1.0;
+                projected = true;
+                closestDist = dist;
+            }
+        }
+    }
+
+    // Also test the last vertex
+    double dist = (x_input-globalHlocal1.getOrigin()).norm2();
+    if(dist < closestDist)
+    {
+        beamIndex = nb - 1;
+        beamBary = 1.0;
+        projected = false;
+    }
+
+    // We know the beam the point can be projected to, translate that to an abscissa
+    getCurvAbsAtBeam(beamIndex, beamBary, x_output);
+    return projected;
+}
+
+
+template<class DataTypes>
 void BaseBeamInterpolation<DataTypes>::getCurvAbsAtBeam(const EdgeID edgeInList_input, const Real baryCoord_input, Real& x_output)
 {
     x_output = 0;

@@ -59,7 +59,7 @@ protected:
 template<class DataTypes>
 AdaptiveBeamSlidingConstraint<DataTypes>::AdaptiveBeamSlidingConstraint(TypedMechanicalState* object1, TypedMechanicalState* object2)
     : Inherit(object1, object2)
-    , m_interpolation(initLink("interpolation", "link to the WireBeamInterpolation component in the scene"))
+    , m_interpolation(initLink("interpolation", "link to the interpolation of the beam (object1)"))
 {
 }
 
@@ -84,7 +84,7 @@ void AdaptiveBeamSlidingConstraint<DataTypes>::init()
         msg_error() << "This component needs to be linked to two MechanicalObject.";
 
     if(!m_interpolation.get())
-        msg_error() << "This component needs to be linked to a WireBeamInterpolation component.";
+        msg_error() << "This component needs to be linked to the interpolation of a beam.";
 
     this->d_componentState.setValue(sofa::core::objectmodel::ComponentState::Loading);
 }
@@ -128,7 +128,7 @@ void AdaptiveBeamSlidingConstraint<DataTypes>::internalInit()
     m_displacements.clear();
     m_displacements.resize(m2Size);
 
-    WireBeamInterpolation<DataTypes>* interpolation = m_interpolation.get();
+    BaseBeamInterpolation<DataTypes>* interpolation = m_interpolation.get();
 
     for(unsigned int i=0; i<m2Size; i++)
     {
@@ -146,7 +146,7 @@ void AdaptiveBeamSlidingConstraint<DataTypes>::internalInit()
 template<class DataTypes>
 bool AdaptiveBeamSlidingConstraint<DataTypes>::getCurvAbsOfProjection(const Vec3& x_input, const VecCoord& vecX, Real& xcurv_output, const Real& tolerance)
 {
-    WireBeamInterpolation<DataTypes>* interpolation = m_interpolation.get();
+    BaseBeamInterpolation<DataTypes>* interpolation = m_interpolation.get();
 
     // We have put all the code in a new class, because it uses a lot of custom functions and data
     ProjectionSearch<DataTypes> ps(interpolation, x_input, vecX, xcurv_output, tolerance);
@@ -177,7 +177,7 @@ void AdaptiveBeamSlidingConstraint<DataTypes>::buildConstraintMatrix(const Const
     ReadAccessor<Data<VecCoord> > x2free=mstate2->read(sofa::core::vec_id::read_access::freePosition) ;
 
     unsigned int m2 = x2free.size();
-    WireBeamInterpolation<DataTypes>* interpolation = m_interpolation.get();
+    BaseBeamInterpolation<DataTypes>* interpolation = m_interpolation.get();
     auto c1 = sofa::helper::getWriteOnlyAccessor(c1_d);
     auto c2 = sofa::helper::getWriteOnlyAccessor(c2_d);
     const VecCoord& x1= x1_d.getValue();

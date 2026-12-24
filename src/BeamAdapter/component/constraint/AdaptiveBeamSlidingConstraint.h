@@ -23,7 +23,7 @@
 
 //////////////////////// Inclusion of headers...from wider to narrower/closer //////////////////////
 #include <sofa/core/behavior/PairInteractionConstraint.h>
-#include <BeamAdapter/component/WireBeamInterpolation.h>
+#include <BeamAdapter/component/BaseBeamInterpolation.h>
 
 
 namespace beamadapter
@@ -116,7 +116,7 @@ private:
 
     /*! link to the interpolation component in the scene */
     SingleLink<AdaptiveBeamSlidingConstraint<DataTypes>,
-               WireBeamInterpolation<DataTypes>,
+               BaseBeamInterpolation<DataTypes>,
                BaseLink::FLAG_STOREPATH|BaseLink::FLAG_STRONGLINK> m_interpolation;
 
 
@@ -148,7 +148,7 @@ public:
     /**
      * @brief Default Constructor.
      */
-    ProjectionSearch(WireBeamInterpolation<DataTypes>* inter, const Vec3& x_input, const VecCoord& vecX, Real& xcurv_output, const Real& tol)
+    ProjectionSearch(BaseBeamInterpolation<DataTypes>* inter, const Vec3& x_input, const VecCoord& vecX, Real& xcurv_output, const Real& tol)
         : m_interpolation(inter),
         m_x(vecX),
         m_target(x_input),
@@ -159,7 +159,7 @@ public:
         m_e(xcurv_output)
     {}
 
-    WireBeamInterpolation<DataTypes>* m_interpolation; 			///< The interpolation using this class
+    BaseBeamInterpolation<DataTypes>* m_interpolation; 			///< The interpolation using this class
     const VecCoord& m_x;											///< The positions of the beams we are working on*/
     Vec3 m_target;												///< The point to be projected on the curve*/
     Real m_tolerance;												///< Tolerance for the end of the search (projection of the estimation on the tangent is < than tolerance)*/

@@ -113,6 +113,14 @@ public:
     void getAbsCurvXFromBeam(const sofa::Index beam, Real& x_curv);
     void getAbsCurvXFromBeam(const sofa::Index beam, Real& x_curv_start, Real& x_curv_end);
 
+    /// Projects a point on the segments between the nodes, and gives the position of the closest projection as in getCurvAbsAtBeam().
+    /// Returns false if the point is beyond an extremity (the position is then the one of this extremity)
+    bool getApproximateCurvAbs(const Vec3& x_input, const VecCoord& x, Real& x_output);
+
+    /// True if a controller deploys the beams
+    bool isControlled() { return m_isControlled; }
+    void setControlled(bool value) { m_isControlled = value; }
+
     /// getLength / setLength => provides the rest length of each spline using @sa d_lengthList
     virtual Real getRestTotalLength() = 0;
     Real getLength(const EdgeID edgeInList);
@@ -208,8 +216,7 @@ public:
         SpatialVector& FNode0output, SpatialVector& FNode1output);
 
 protected:
-    
-
+    bool m_isControlled { false };
 
 public:
     /// DATA INPUT (that could change in real-time)

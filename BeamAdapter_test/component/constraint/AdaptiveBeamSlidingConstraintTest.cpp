@@ -46,10 +46,12 @@ using sofa::component::statecontainer::MechanicalObject ;
 #include <sofa/simpleapi/SimpleApi.h>
 
 #include <BeamAdapter/component/constraint/AdaptiveBeamSlidingConstraint.h>
+#include <BeamAdapter/component/BeamInterpolation.h>
 #include <BeamAdapter/component/WireBeamInterpolation.h>
 #include <BeamAdapter/component/controller/InterventionalRadiologyController.h>
 
 #include <algorithm>
+#include <cmath>
 #include <sstream>
 #include <vector>
 
@@ -113,6 +115,7 @@ public:
         sofa::simpleapi::importPlugin(Sofa.Component.Mass);
         sofa::simpleapi::importPlugin(Sofa.Component.SolidMechanics.Spring);
         sofa::simpleapi::importPlugin(Sofa.Component.StateContainer);
+        sofa::simpleapi::importPlugin(Sofa.Component.Topology.Container.Constant);
         sofa::simpleapi::importPlugin(Sofa.Component.Topology.Container.Dynamic);
         sofa::simpleapi::importPlugin(Sofa.Component.Topology.Container.Grid);
     }
@@ -176,6 +179,45 @@ public:
             "</Node>                                                                                                          ";
     }
 
+    /// Beams from a mesh, between frames that follow one another
+    static std::string meshBeams(const std::vector<Rigid3Types::Coord>& frames, const std::string& youngModulus, const std::string& fixedFrames)
+    {
+        std::ostringstream positions, edges;
+        positions.precision(17);
+        for (std::size_t i = 0; i < frames.size(); ++i)
+        {
+            positions << frames[i] << "  ";
+            if (i > 0)
+                edges << i - 1 << " " << i << "  ";
+        }
+        return
+            "<Node name='Beams'>                                                                                              "
+            "   <EulerImplicitIntegrationScheme rayleighStiffness='0' rayleighMass='0'/> <BTDLinearSolver/>                   "
+            "   <MeshTopology edges='" + edges.str() + "'/>                                                                   "
+            "   <MechanicalObject name='frames' template='Rigid3d' position='" + positions.str() + "'/>                       "
+            "   <BeamInterpolation name='interpolation' radius='0.01' defaultYoungModulus='" + youngModulus + "'/>            "
+            "   <AdaptiveBeamForceFieldAndMass interpolation='@interpolation' massDensity='100'/>                             "
+            "   <FixedProjectiveConstraint " + fixedFrames + "/>                                                              "
+            "   <LinearSolverConstraintCorrection/>                                                                           "
+            "</Node>                                                                                                          ";
+    }
+
+    /// Point of a vertical circle around the origin, at an angle in degrees from its lowest point
+    static sofa::type::Vec3 pointOnCircle(SReal angle, SReal radius = 1)
+    {
+        const SReal a = angle * M_PI / 180;
+        return { radius * std::sin(a), -radius * std::cos(a), 0 };
+    }
+
+    /// Fixed beams of 10 degrees along this circle, from -70 to 70 degrees
+    static std::string fixedArc()
+    {
+        std::vector<Rigid3Types::Coord> frames;
+        for (int angle = -70; angle <= 70; angle += 10)
+            frames.emplace_back(pointOnCircle(angle), sofa::type::Quat<SReal>(sofa::type::Vec3(0, 0, 1), angle * M_PI / 180));
+        return meshBeams(frames, "1e8", "fixAll='true'");
+    }
+
     /// Points of 0.1 kg, without friction
     static std::string freePoints(const std::vector<sofa::type::Vec3>& points)
     {
@@ -212,11 +254,20 @@ public:
     /// The abscissas of an instrument count from its base, also when it is only partly out
     void testSearchOnDeployingWire();
 
+    /// The projection is found from any starting point, for points on both sides of the beams
+    void testSearchOnArc();
+
     /// The nodes of an instrument that slides inside another one stay on it, while both come out and bend
     void testWireInWire();
 
     /// The points are constrained as long as the instrument passes through them: once it reaches them, and until it is pulled back
     void testPointsReachedByWire();
+
+    /// Points along the arc are pendulums: they stay on it, and go from one side to the other, through many beams and up to the last one
+    void testPendulums();
+
+    /// A point beyond an extremity falls
+    void testUnconstrainedPoints();
 
     /// Without an interpolation, there is an error message but no constraint
     void testMissingInterpolation();
@@ -249,6 +300,40 @@ void SlidingOnBeam_test::testSearchOnDeployingWire()
             EXPECT_NEAR(abscissa, 60 + x, 1e-4) << "x " << x << ", " << step;
         }
     }
+}
+
+
+void SlidingOnBeam_test::testSearchOnArc()
+{
+    loadScene(scene("0 0 0", "0.005", fixedArc()));
+
+    auto* interpolation = m_root->get<BeamInterpolation<Rigid3Types> >(sofa::core::objectmodel::BaseContext::SearchDown);
+    ASSERT_NE(interpolation, nullptr);
+    const auto positions = interpolation->getMState()->readPositions();
+    const SReal length = interpolation->getRestTotalLength();
+    ASSERT_NEAR(length, 140 * M_PI / 180, 1e-4);
+
+    const auto project = [&](SReal angle, SReal radius, SReal& abscissa)
+    {
+        ProjectionSearch<Rigid3Types> search(interpolation, pointOnCircle(angle, radius), positions.ref(), abscissa, 1e-6);
+        return search.doSearch(abscissa);
+    };
+
+    for (const SReal angle : {-69.5, -60.0, -33.3, 0.0, 12.0, 61.0, 69.9})
+        for (const SReal radius : {0.95, 1.0, 1.05})
+            for (const SReal start : {-1.0, 0.0, 0.5 * length, length})
+            {
+                SReal abscissa = start;
+                EXPECT_TRUE(project(angle, radius, abscissa)) << angle << " degrees, radius " << radius << ", from " << start;
+                EXPECT_NEAR(abscissa / length, (angle + 70) / 140, 1e-4) << angle << " degrees, radius " << radius << ", from " << start;
+            }
+
+    for (const SReal angle : {-75.0, 80.0}) // beyond the extremities
+        for (const SReal start : {0.0, length})
+        {
+            SReal abscissa = start;
+            EXPECT_FALSE(project(angle, 1, abscissa)) << angle << " degrees, from " << start;
+        }
 }
 
 
@@ -309,6 +394,50 @@ void SlidingOnBeam_test::testPointsReachedByWire()
 }
 
 
+void SlidingOnBeam_test::testPendulums()
+{
+    const std::vector<SReal> startAngles { -65, -20, 40 };
+    std::vector<sofa::type::Vec3> starts;
+    for (const SReal angle : startAngles)
+        starts.push_back(pointOnCircle(angle));
+    loadScene(scene("0 -9.81 0", "0.005", fixedArc() + freePoints(starts) +
+        slidingConstraint("@Beams/frames", "@Points/points", "interpolation='@Beams/interpolation'")));
+
+    std::vector<SReal> otherSide(starts.size(), 0); // largest angle reached on the other side
+    for (int step = 1; step <= 220; ++step)         // half a period of the first one
+    {
+        sofa::simulation::node::animate(m_root.get());
+
+        const auto positions = getState("Points")->readPositions();
+        for (std::size_t i = 0; i < starts.size(); ++i)
+        {
+            const auto& point = positions[i].getCenter();
+            const SReal angle = std::atan2(point[0], -point[1]) * 180 / M_PI;
+            ASSERT_NEAR(point.norm(), 1, 1e-3) << "point " << i << " at " << angle << " degrees, step " << step;
+            ASSERT_LT(std::abs(angle), std::abs(startAngles[i]) + 0.1) << "point " << i << ", step " << step;
+            if (angle * startAngles[i] < 0)
+                otherSide[i] = std::max(otherSide[i], std::abs(angle));
+        }
+    }
+
+    for (std::size_t i = 0; i < starts.size(); ++i)
+        EXPECT_GT(otherSide[i], 0.95 * std::abs(startAngles[i])) << "point " << i;
+    EXPECT_GT(otherSide[0], 60); // in the last beam
+}
+
+
+void SlidingOnBeam_test::testUnconstrainedPoints()
+{
+    const sofa::type::Vec3 fall(0, freeFall(-9.81, 0.005, 20), 0);
+    loadScene(scene("0 -9.81 0", "0.005", fixedArc() + freePoints({pointOnCircle(0), pointOnCircle(80)}) +
+        slidingConstraint("@Beams/frames", "@Points/points", "interpolation='@Beams/interpolation'")), 20);
+
+    const auto positions = getState("Points")->readPositions();
+    EXPECT_LT((positions[0].getCenter() - pointOnCircle(0)).norm(), 1e-6);
+    EXPECT_LT((positions[1].getCenter() - pointOnCircle(80) - fall).norm(), 1e-6);
+}
+
+
 void SlidingOnBeam_test::testMissingInterpolation()
 {
     EXPECT_MSG_EMIT(Error);
@@ -324,6 +453,11 @@ TEST_F(SlidingOnBeam_test, searchOnDeployingWire)
     testSearchOnDeployingWire();
 }
 
+TEST_F(SlidingOnBeam_test, searchOnArc)
+{
+    testSearchOnArc();
+}
+
 TEST_F(SlidingOnBeam_test, wireInWire)
 {
     testWireInWire();
@@ -332,6 +466,16 @@ TEST_F(SlidingOnBeam_test, wireInWire)
 TEST_F(SlidingOnBeam_test, pointsReachedByWire)
 {
     testPointsReachedByWire();
+}
+
+TEST_F(SlidingOnBeam_test, pendulums)
+{
+    testPendulums();
+}
+
+TEST_F(SlidingOnBeam_test, unconstrainedPoints)
+{
+    testUnconstrainedPoints();
 }
 
 TEST_F(SlidingOnBeam_test, missingInterpolation)
