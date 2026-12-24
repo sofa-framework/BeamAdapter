@@ -38,6 +38,13 @@ using sofa::linearalgebra::BaseVector ;
 using sofa::core::objectmodel::Data ;
 using sofa::type::Vec ;
 
+/*!
+ * \class AdaptiveBeamSlidingConstraint
+ * @brief Constrain rigids to be attached to a beam (only in position, not the orientation), free to slide along it
+ *
+ * object1 is the beam, object2 the points that slide along it. A point beyond the extremities of the beam is not constrained, until
+ * its projection is on the beam again.
+ */
 template<class DataTypes>
 class SOFA_BEAMADAPTER_API AdaptiveBeamSlidingConstraint : public PairInteractionConstraint<DataTypes>
 {
@@ -92,7 +99,11 @@ protected:
     virtual ~AdaptiveBeamSlidingConstraint() = default;
 
 private:
+    /// Search of the projections, once the beam has some elements
     void internalInit();
+
+    /// False as long as there is nothing to slide along: no interpolation, or an instrument that is not out yet
+    bool isReady();
 
     bool getCurvAbsOfProjection(const Vec3& x_input, const VecCoord& x, Real& x_output, const Real& tolerance);
 
@@ -101,7 +112,7 @@ private:
     type::vector<Real>     m_violations;
     type::vector<Real>     m_previousPositions;	/*!< the position on which each point was projected */
     type::vector<double>   m_displacements; 		/*!< displacement=double for compatibility with constraint resolution */
-    type::vector<bool>     m_projected;
+    type::vector<bool>     m_projected;		/*!< the points that are on the beam, and constrained */
 
     /*! link to the interpolation component in the scene */
     SingleLink<AdaptiveBeamSlidingConstraint<DataTypes>,

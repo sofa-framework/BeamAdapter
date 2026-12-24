@@ -47,6 +47,11 @@ using sofa::component::statecontainer::MechanicalObject ;
 
 #include <BeamAdapter/component/constraint/AdaptiveBeamSlidingConstraint.h>
 #include <BeamAdapter/component/WireBeamInterpolation.h>
+#include <BeamAdapter/component/controller/InterventionalRadiologyController.h>
+
+#include <algorithm>
+#include <sstream>
+#include <vector>
 
 using namespace beamadapter;
 
@@ -91,7 +96,7 @@ TYPED_TEST(AdaptiveBeamSlidingConstraintTest, NormalBehavior) {
 }
 
 
-/// Points along beams
+/// Points that slide along beams
 class SlidingOnBeam_test : public sofa::testing::BaseTest
 {
 public:
@@ -104,6 +109,8 @@ public:
         sofa::simpleapi::importPlugin(Sofa.Component.Constraint.Projective);
         sofa::simpleapi::importPlugin(Sofa.Component.IntegrationScheme.Backward);
         sofa::simpleapi::importPlugin(Sofa.Component.LinearSolver.Direct);
+        sofa::simpleapi::importPlugin(Sofa.Component.LinearSolver.Iterative);
+        sofa::simpleapi::importPlugin(Sofa.Component.Mass);
         sofa::simpleapi::importPlugin(Sofa.Component.SolidMechanics.Spring);
         sofa::simpleapi::importPlugin(Sofa.Component.StateContainer);
         sofa::simpleapi::importPlugin(Sofa.Component.Topology.Container.Dynamic);
@@ -136,9 +143,19 @@ public:
             "</Node>                                                                                                          ";
     }
 
-    /// Instrument of length 100, straight along x when nothing bends it. It comes out of the origin at the given speed
-    static std::string deployingWire(const std::string& name, const std::string& speed, const std::string& youngModulus = "20000")
+    /// Instruments of length 100, straight along x when nothing bends them. Their controller moves the first one out of the origin, at the
+    /// given speed
+    static std::string deployingWire(const std::string& name, const std::string& speed, const std::string& youngModulus = "20000",
+                                     const std::vector<std::string>& interpolations = {"interpolation"})
     {
+        std::string instruments, names, tips;
+        for (const std::string& interpolation : interpolations)
+        {
+            instruments += "<WireBeamInterpolation name='" + interpolation + "' WireRestShape='@../" + name + "Shape/RestShape'/>"
+                           "<AdaptiveBeamForceFieldAndMass interpolation='@" + interpolation + "'/>";
+            names += interpolation + " ";
+            tips += "0 ";
+        }
         return
             "<Node name='" + name + "Shape'>                                                                                  "
             "   <RodStraightSection name='Section' youngModulus='" + youngModulus + "' radius='0.9' massDensity='0.00000155'  "
@@ -150,18 +167,59 @@ public:
             "   <EulerImplicitIntegrationScheme rayleighStiffness='0' rayleighMass='0'/> <BTDLinearSolver/>                   "
             "   <RegularGridTopology n='40 1 1' min='0 0 0' max='0 0 0'/>                                                     "
             "   <MechanicalObject name='frames' template='Rigid3d'/>                                                          "
-            "   <WireBeamInterpolation name='interpolation' WireRestShape='@../" + name + "Shape/RestShape'/>                 "
-            "   <AdaptiveBeamForceFieldAndMass interpolation='@interpolation'/>                                               "
-            "   <InterventionalRadiologyController name='controller' template='Rigid3d' instruments='interpolation'           "
-            "       startingPos='0 0 0 0 0 0 1' xtip='0' speed='" + speed + "'/>                                              "
+            + instruments +
+            "   <InterventionalRadiologyController name='controller' template='Rigid3d' instruments='" + names + "'           "
+            "       startingPos='0 0 0 0 0 0 1' xtip='" + tips + "' speed='" + speed + "'/>                                   "
             "   <FixedProjectiveConstraint indices='0'/>                                                                      "
             "   <RestShapeSpringsForceField points='@controller.indexFirstNode' angularStiffness='1e8' stiffness='1e8'/>      "
             "   <LinearSolverConstraintCorrection wire_optimization='true'/>                                                  "
             "</Node>                                                                                                          ";
     }
 
+    /// Points of 0.1 kg, without friction
+    static std::string freePoints(const std::vector<sofa::type::Vec3>& points)
+    {
+        std::ostringstream positions;
+        positions.precision(17);
+        for (const auto& point : points)
+            positions << point << " 0 0 0 1  ";
+        return
+            "<Node name='Points'>                                                                                             "
+            "   <EulerImplicitIntegrationScheme rayleighStiffness='0' rayleighMass='0'/>                                      "
+            "   <CGLinearSolver iterations='10' tolerance='1e-15' threshold='1e-15'/>                                         "
+            "   <MechanicalObject name='points' template='Rigid3d' position='" + positions.str() + "'/>                       "
+            "   <UniformMass vertexMass='0.1 1 [1 0 0,0 1 0,0 0 1]'/>                                                         "
+            "   <UncoupledConstraintCorrection/>                                                                              "
+            "</Node>                                                                                                          ";
+    }
+
+    static std::string slidingConstraint(const std::string& beams, const std::string& points, const std::string& attributes)
+    {
+        return "<AdaptiveBeamSlidingConstraint name='constraint' template='Rigid3d' object1='" + beams + "' object2='" + points + "' " + attributes + "/>";
+    }
+
+    const MechanicalObject<Rigid3Types>* getState(const std::string& node) const
+    {
+        return m_root->getChild(node)->get<MechanicalObject<Rigid3Types> >();
+    }
+
+    /// Height of a point after a free fall, integrated as in the scenes
+    static SReal freeFall(SReal gravity, SReal dt, int nbSteps)
+    {
+        return gravity * dt * dt * nbSteps * (nbSteps + 1) / 2;
+    }
+
     /// The abscissas of an instrument count from its base, also when it is only partly out
     void testSearchOnDeployingWire();
+
+    /// The nodes of an instrument that slides inside another one stay on it, while both come out and bend
+    void testWireInWire();
+
+    /// The points are constrained as long as the instrument passes through them: once it reaches them, and until it is pulled back
+    void testPointsReachedByWire();
+
+    /// Without an interpolation, there is an error message but no constraint
+    void testMissingInterpolation();
 
 protected:
     Node::SPtr m_root = nullptr;
@@ -194,9 +252,91 @@ void SlidingOnBeam_test::testSearchOnDeployingWire()
 }
 
 
+void SlidingOnBeam_test::testWireInWire()
+{
+    loadScene(scene("0 -9810 0", "0.01",
+        deployingWire("Catheter", "40", "20000") + deployingWire("Guidewire", "30", "20") +
+        slidingConstraint("@Catheter/frames", "@Guidewire/frames", "interpolation='@Catheter/interpolation'")));
+
+    for (int step = 1; step <= 150; ++step)
+    {
+        sofa::simulation::node::animate(m_root.get());
+
+        const auto catheter = getState("Catheter")->readPositions();
+        const auto guidewire = getState("Guidewire")->readPositions();
+        for (std::size_t i = 0; i < guidewire.size(); ++i)
+        {
+            const auto& point = guidewire[i].getCenter();
+            SReal distance = (point - catheter[0].getCenter()).norm();
+            for (std::size_t j = 1; j < catheter.size(); ++j) // the beams, as segments
+            {
+                const auto start = catheter[j - 1].getCenter(), beam = catheter[j].getCenter() - start;
+                const SReal ratio = beam.norm2() > 0 ? std::clamp((point - start) * beam / beam.norm2(), 0_sreal, 1_sreal) : 0_sreal;
+                distance = std::min(distance, (start + beam * ratio - point).norm());
+            }
+            ASSERT_LT(distance, 0.1) << "node " << i << ", step " << step;
+        }
+    }
+
+    EXPECT_LT(getState("Catheter")->readPositions()->back().getCenter()[1], -5);
+}
+
+
+void SlidingOnBeam_test::testPointsReachedByWire()
+{
+    // the points slide along the second instrument of the controller, which comes out after the first one
+    loadScene(scene("0 0 0", "0.01", deployingWire("Wires", "40", "20000", {"first", "second"}) + freePoints({{5, 0, 0}, {15, 0, 0}, {25, 0, 0}}) +
+        slidingConstraint("@Wires/frames", "@Points/points", "interpolation='@Wires/second'")));
+
+    auto* controller = m_root->get<InterventionalRadiologyController<Rigid3Types> >(sofa::core::objectmodel::BaseContext::SearchDown);
+    ASSERT_NE(controller, nullptr);
+
+    const auto nbConstrainedPoints = [&](double speed, int nbSteps)
+    {
+        controller->d_speed.setValue(speed);
+        for (int i = 0; i < nbSteps; ++i)
+            sofa::simulation::node::animate(m_root.get());
+        return std::stoi(m_root->getObject("solver")->findData("currentNumConstraints")->getValueString()) / 3.;
+    };
+
+    EXPECT_EQ(nbConstrainedPoints(40, 50), 0); // only the first instrument is out
+    controller->d_controlledInstrument.setValue(1);
+    EXPECT_EQ(nbConstrainedPoints(40, 10), 0); // the tip of the second one is at 4
+    EXPECT_EQ(nbConstrainedPoints(40, 20), 1); // at 12
+    EXPECT_EQ(nbConstrainedPoints(40, 40), 3); // at 28
+    EXPECT_EQ(nbConstrainedPoints(-40, 20), 2); // back at 20
+    EXPECT_EQ(nbConstrainedPoints(40, 20), 3);
+}
+
+
+void SlidingOnBeam_test::testMissingInterpolation()
+{
+    EXPECT_MSG_EMIT(Error);
+    const std::string frames = "<Node name='Beams'> <MechanicalObject name='frames' template='Rigid3d' position='0 0 0 0 0 0 1  10 0 0 0 0 0 1'/> </Node>";
+    loadScene(scene("0 -9810 0", "0.01", frames + freePoints({{5, 0, 0}}) + slidingConstraint("@Beams/frames", "@Points/points", "")), 20);
+
+    EXPECT_NEAR(getState("Points")->readPositions()[0].getCenter()[1], freeFall(-9810, 0.01, 20), 1e-6);
+}
+
+
 TEST_F(SlidingOnBeam_test, searchOnDeployingWire)
 {
     testSearchOnDeployingWire();
+}
+
+TEST_F(SlidingOnBeam_test, wireInWire)
+{
+    testWireInWire();
+}
+
+TEST_F(SlidingOnBeam_test, pointsReachedByWire)
+{
+    testPointsReachedByWire();
+}
+
+TEST_F(SlidingOnBeam_test, missingInterpolation)
+{
+    testMissingInterpolation();
 }
 
 }
