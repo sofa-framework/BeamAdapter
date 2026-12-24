@@ -150,19 +150,6 @@ void WireBeamInterpolation<DataTypes>::getSplineRestTransform(const EdgeID edgeI
 
 
 template<class DataTypes>
-void WireBeamInterpolation<DataTypes>::getCurvAbsAtBeam(const EdgeID edgeInList_input, const Real baryCoord_input, Real& x_output)
-{
-    ///TODO(dmarchal 2017-05-17): Please tell who and when it will be done.
-    // TODO : version plus complete prenant en compte les coupures et autres particularites de ce modele ?
-    x_output = 0;
-    for(unsigned int i=0; i<edgeInList_input; i++)
-        x_output += this->getLength(i);
-
-    x_output += this->getLength(edgeInList_input) * baryCoord_input;
-}
-
-
-template<class DataTypes>
 const BeamSection& WireBeamInterpolation<DataTypes>::getBeamSection(sofa::Index beamId)
 {
     Real x_curv = 0;
@@ -256,7 +243,7 @@ bool WireBeamInterpolation<DataTypes>::getApproximateCurvAbs(const Vec3& x_input
     }
 
     // We know the beam the point can be projected to, translate that to an abscissa
-    getCurvAbsAtBeam(beamIndex, beamBary, x_output);
+    this->getCurvAbsAtBeam(beamIndex, beamBary, x_output);
     return projected;
 }
 
